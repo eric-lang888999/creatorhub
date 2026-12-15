@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 import asyncio
+import inspect
 import logging
 import socket
 import sys
@@ -75,7 +76,13 @@ def _install_win32_proactor_disconnect_fix(loop: asyncio.AbstractEventLoop) -> N
                     self._sock = None
                     server = getattr(self, "_server", None)
                     if server is not None:
-                        server._detach()
+                        # Server._detach 是标准库私有接口，签名随 Python 版本变化（3.12 及以前无参，3.13+ 需传入传输）。
+                        # 按实际签名调用：调用形式不符时每次断连都会抛 TypeError，已关闭连接持续残留，wait_closed() 也无法唤醒
+                        detach = server._detach
+                        if inspect.signature(detach).parameters:
+                            detach(self)
+                        else:
+                            detach()
                         self._server = None
                     self._called_connection_lost = True
 
